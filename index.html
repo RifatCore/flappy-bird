@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="A polished classic Flappy Bird arcade web game with responsive controls, day/night cycles, bird skins, difficulty modes, audio feedback, and persistent local statistics.">
+  <meta name="theme-color" content="#4ec0ca" id="theme-color-meta">
+  <link rel="icon" href="./favicon.ico" sizes="any">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <title>Flappy Bird</title>
+  <link rel="stylesheet" href="./css/styles.css">
+</head>
+<body data-theme="day">
+  <main class="app-shell">
+    <div class="stage-frame" id="stage-frame">
+      <!-- Crisp 288x512 logical pixel-art canvas -->
+      <canvas
+        id="game-canvas"
+        width="288"
+        height="512"
+        aria-label="Flappy Bird game canvas. Tap, click, or press Space or Up Arrow to flap."
+      ></canvas>
+
+      <!-- Live announcer for screen readers (game state, new best, score summary) -->
+      <div id="announcer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+
+      <!-- Loading screen -->
+      <div class="overlay loading-overlay" id="loading-overlay" data-active="true">
+        <div class="loading-card">
+          <div class="logo-crop" aria-hidden="true"></div>
+          <p class="loading-label">Loading sprites&hellip;</p>
+          <div class="pixel-progress" role="progressbar" aria-label="Loading game assets" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="loading-progress">
+            <div class="pixel-progress-fill" id="loading-progress-fill"></div>
+          </div>
+          <p class="loading-error" id="loading-error" hidden></p>
+        </div>
+      </div>
+
+      <!-- Top HUD bar (visible across states, adapts controls cleanly) -->
+      <header class="hud-bar" id="hud-bar" hidden>
+        <div class="hud-group">
+          <button
+            type="button"
+            class="icon-btn"
+            id="btn-pause"
+            aria-label="Pause game"
+            hidden
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="6" y="4" width="4.5" height="16" rx="1"/>
+              <rect x="13.5" y="4" width="4.5" height="16" rx="1"/>
+            </svg>
+          </button>
+          <span class="hud-badge" id="hud-mode-badge" aria-label="Current difficulty">NORMAL</span>
+        </div>
+
+        <div class="hud-group">
+          <button
+            type="button"
+            class="icon-btn"
+            id="btn-mute"
+            aria-label="Mute audio"
+          >
+            <svg class="icon-sound-on" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 9v6h4l5 4V5L8 9H4z"/>
+              <path d="M16.5 8.5a5 5 0 0 1 0 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"/>
+              <path d="M19.2 6a8.2 8.2 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"/>
+            </svg>
+            <svg class="icon-sound-off" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 9v6h4l5 4V5L8 9H4z"/>
+              <path d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"/>
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="icon-btn"
+            id="btn-stats-hud"
+            aria-label="Local records and stats"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6 4h12v4a6 6 0 0 1-5 5.9V17h3v3H8v-3h3v-3.1A6 6 0 0 1 6 8V4z"/>
+              <path d="M4 5h2v4a3 3 0 0 1-2-2.8V5zm14 0h2v1.2A3 3 0 0 1 18 9V5z"/>
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="icon-btn"
+            id="btn-settings-hud"
+            aria-label="Game settings"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm9.4 4.5a7.6 7.6 0 0 0 0-2l2-1.5-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L17 3.5h-4l-.3 2.6a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.5a7.6 7.6 0 0 0 0 2l-2 1.5 2 3.4 2.4-1a7.4 7.4 0 0 0 1.7 1L13 20.5h4l.3-2.6a7.4 7.4 0 0 0 1.7-1l2.4 1 2-3.4-2-1.5z"/>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Menu Overlay -->
+      <section class="overlay menu-overlay" id="menu-overlay" aria-label="Main menu" hidden>
+        <div class="menu-top">
+          <h1 class="visually-hidden">Flappy Bird</h1>
+          <div class="logo-crop logo-hero" aria-hidden="true"></div>
+          <div class="best-pill" id="menu-best-pill">
+            <span class="best-pill-label">BEST</span>
+            <span class="best-pill-val" id="menu-best-value">0</span>
+          </div>
+        </div>
+
+        <div class="menu-bottom">
+          <!-- Bird Skin Picker using original bird sprites -->
+          <div class="selector-block" role="group" aria-label="Choose bird color">
+            <button type="button" class="skin-btn" data-skin="yellow" aria-label="Yellow bird" aria-pressed="true">
+              <img src="./sprites/yellowbird-midflap.png" alt="" width="34" height="24">
+            </button>
+            <button type="button" class="skin-btn" data-skin="blue" aria-label="Blue bird" aria-pressed="false">
+              <img src="./sprites/bluebird-midflap.png" alt="" width="34" height="24">
+            </button>
+            <button type="button" class="skin-btn" data-skin="red" aria-label="Red bird" aria-pressed="false">
+              <img src="./sprites/redbird-midflap.png" alt="" width="34" height="24">
+            </button>
+          </div>
+
+          <!-- Difficulty Picker -->
+          <div class="selector-block diff-block" role="group" aria-label="Choose difficulty">
+            <button type="button" class="diff-btn" data-diff="easy" aria-pressed="false">Easy</button>
+            <button type="button" class="diff-btn" data-diff="normal" aria-pressed="true">Normal</button>
+            <button type="button" class="diff-btn" data-diff="hard" aria-pressed="false">Hard</button>
+          </div>
+
+          <div class="menu-actions">
+            <button type="button" class="pixel-btn pixel-btn-play" id="btn-play">
+              PLAY
+            </button>
+          </div>
+
+          <div class="menu-links">
+            <button type="button" class="pixel-btn pixel-btn-secondary" id="btn-records">
+              Records
+            </button>
+            <button type="button" class="pixel-btn pixel-btn-secondary" id="btn-help">
+              Controls
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Ready Prompt Footer -->
+      <div class="ready-tip" id="ready-tip" hidden>
+        <p>Tap, Click, or press <kbd>Space</kbd> / <kbd>&uarr;</kbd> to fly</p>
+      </div>
+
+      <!-- Pause Overlay -->
+      <section class="overlay pause-overlay" id="pause-overlay" aria-label="Game paused" hidden>
+        <div class="board-card">
+          <h2 class="board-title">PAUSED</h2>
+          <div class="pause-summary">
+            <div class="summary-stat">
+              <span class="stat-k">SCORE</span>
+              <span class="stat-v" id="pause-score">0</span>
+            </div>
+            <div class="summary-stat">
+              <span class="stat-k">BEST</span>
+              <span class="stat-v" id="pause-best">0</span>
+            </div>
+          </div>
+          <div class="board-actions-stack">
+            <button type="button" class="pixel-btn pixel-btn-play" id="btn-resume">Resume</button>
+            <div class="board-actions-row">
+              <button type="button" class="pixel-btn pixel-btn-secondary" id="btn-pause-restart">Restart</button>
+              <button type="button" class="pixel-btn pixel-btn-secondary" id="btn-pause-settings">Settings</button>
+            </div>
+            <button type="button" class="pixel-btn pixel-btn-subtle" id="btn-pause-menu">Main Menu</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Results / Score Summary Overlay -->
+      <section class="overlay results-overlay" id="results-overlay" aria-label="Score summary" hidden>
+        <img class="gameover-sprite" src="./sprites/gameover.png" alt="Game Over" width="192" height="42">
+
+        <div class="board-card results-card">
+          <div class="results-grid">
+            <div class="medal-slot" id="medal-slot">
+              <span class="stat-k">MEDAL</span>
+              <div class="medal-badge" id="medal-badge" data-medal="none" aria-label="No medal earned">
+                <div class="medal-placeholder"></div>
+              </div>
+              <span class="medal-label" id="medal-label">None</span>
+            </div>
+
+            <div class="score-column">
+              <div class="score-row">
+                <span class="stat-k">SCORE</span>
+                <div class="sprite-digits" id="results-score-digits" aria-label="0"></div>
+              </div>
+              <div class="score-row">
+                <span class="stat-k">
+                  BEST
+                  <span class="new-badge" id="results-new-badge" hidden>NEW</span>
+                </span>
+                <div class="sprite-digits" id="results-best-digits" aria-label="0"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="results-meta">
+            <div class="meta-chip">
+              <span class="meta-k">MODE</span>
+              <span class="meta-v" id="results-mode">Normal</span>
+            </div>
+            <div class="meta-chip">
+              <span class="meta-k">FLIGHT</span>
+              <span class="meta-v" id="results-duration">0.0s</span>
+            </div>
+            <div class="meta-chip">
+              <span class="meta-k">RUN</span>
+              <span class="meta-v" id="results-attempt">#1</span>
+            </div>
+          </div>
+
+          <div class="next-medal-bar" id="next-medal-wrap">
+            <div class="next-medal-head">
+              <span id="next-medal-text">Next: Bronze (10)</span>
+              <span id="next-medal-count">0 / 10</span>
+            </div>
+            <div class="pixel-progress small-progress">
+              <div class="pixel-progress-fill" id="next-medal-fill"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="results-actions">
+          <button type="button" class="pixel-btn pixel-btn-play" id="btn-retry">
+            PLAY AGAIN
+          </button>
+          <div class="board-actions-row">
+            <button type="button" class="pixel-btn pixel-btn-secondary" id="btn-results-menu">Menu</button>
+            <button type="button" class="pixel-btn pixel-btn-secondary" id="btn-results-records">Records</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Subtle desktop keyboard hint outside the 9:16 stage -->
+    <p class="desktop-hints" aria-hidden="true">
+      <kbd>Space</kbd> / <kbd>&uarr;</kbd> Flap &middot; <kbd>P</kbd> Pause &middot; <kbd>R</kbd> Restart &middot; <kbd>M</kbd> Mute
+    </p>
+  </main>
+
+  <!-- Native Modal Dialog: Settings -->
+  <dialog id="settings-dialog" closedby="any" aria-labelledby="settings-title">
+    <div class="dialog-panel">
+      <div class="dialog-header">
+        <h1 id="settings-title" class="dialog-title">SETTINGS</h1>
+        <form method="dialog">
+          <button type="submit" class="icon-btn dialog-close" aria-label="Close settings">&times;</button>
+        </form>
+      </div>
+
+      <div class="dialog-body">
+        <fieldset class="setting-group">
+          <legend>Audio</legend>
+          <div class="setting-row">
+            <label for="opt-muted">Sound Effects</label>
+            <input type="checkbox" id="opt-muted" class="pixel-toggle">
+          </div>
+          <div class="setting-row setting-row-col">
+            <div class="setting-label-row">
+              <label for="opt-volume">Volume</label>
+              <output id="opt-volume-out" for="opt-volume">85%</output>
+            </div>
+            <input type="range" id="opt-volume" min="0" max="100" step="5" value="85" class="pixel-range">
+          </div>
+          <div class="setting-row">
+            <label for="opt-ui-sounds">Menu Click Sounds</label>
+            <input type="checkbox" id="opt-ui-sounds" class="pixel-toggle">
+          </div>
+        </fieldset>
+
+        <fieldset class="setting-group">
+          <legend>Appearance</legend>
+          <div class="setting-row">
+            <label for="opt-theme">Sky Theme</label>
+            <select id="opt-theme" class="pixel-select">
+              <option value="auto">Auto Cycle</option>
+              <option value="day">Day</option>
+              <option value="night">Night</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <label for="opt-pipes">Pipe Color</label>
+            <select id="opt-pipes" class="pixel-select">
+              <option value="auto">Auto</option>
+              <option value="green">Green</option>
+              <option value="red">Red</option>
+            </select>
+          </div>
+        </fieldset>
+
+        <fieldset class="setting-group">
+          <legend>Gameplay &amp; Comfort</legend>
+          <div class="setting-row">
+            <label for="opt-best-line">Best Score Marker Line</label>
+            <input type="checkbox" id="opt-best-line" class="pixel-toggle">
+          </div>
+          <div class="setting-row">
+            <label for="opt-countdown">3-2-1 Resume Countdown</label>
+            <input type="checkbox" id="opt-countdown" class="pixel-toggle">
+          </div>
+          <div class="setting-row">
+            <label for="opt-shake">Impact Screen Shake</label>
+            <input type="checkbox" id="opt-shake" class="pixel-toggle">
+          </div>
+          <div class="setting-row">
+            <label for="opt-motion">Reduced Motion</label>
+            <select id="opt-motion" class="pixel-select">
+              <option value="system">System</option>
+              <option value="on">On</option>
+              <option value="off">Off</option>
+            </select>
+          </div>
+        </fieldset>
+      </div>
+
+      <div class="dialog-footer">
+        <form method="dialog">
+          <button type="submit" class="pixel-btn pixel-btn-play" autofocus>Done</button>
+        </form>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Native Modal Dialog: Local Records & Player Stats -->
+  <dialog id="stats-dialog" closedby="any" aria-labelledby="stats-title">
+    <div class="dialog-panel">
+      <div class="dialog-header">
+        <h1 id="stats-title" class="dialog-title">LOCAL RECORDS</h1>
+        <form method="dialog">
+          <button type="submit" class="icon-btn dialog-close" aria-label="Close local records">&times;</button>
+        </form>
+      </div>
+
+      <div class="dialog-body">
+        <p class="dialog-note">Saved locally in this browser. No account required.</p>
+
+        <div class="stats-grid" id="stats-overview">
+          <div class="stat-tile">
+            <span class="stat-k">OVERALL BEST</span>
+            <span class="stat-v" id="stat-best">0</span>
+          </div>
+          <div class="stat-tile">
+            <span class="stat-k">GAMES PLAYED</span>
+            <span class="stat-v" id="stat-games">0</span>
+          </div>
+          <div class="stat-tile">
+            <span class="stat-k">TOTAL PIPES</span>
+            <span class="stat-v" id="stat-pipes">0</span>
+          </div>
+          <div class="stat-tile">
+            <span class="stat-k">AVG SCORE</span>
+            <span class="stat-v" id="stat-avg">0.0</span>
+          </div>
+          <div class="stat-tile">
+            <span class="stat-k">LONGEST FLIGHT</span>
+            <span class="stat-v" id="stat-longest">0.0s</span>
+          </div>
+          <div class="stat-tile">
+            <span class="stat-k">BEST STREAK</span>
+            <span class="stat-v" id="stat-streak">0</span>
+          </div>
+        </div>
+
+        <h2 class="section-subhead">Best by Difficulty</h2>
+        <div class="diff-bests">
+          <div class="diff-best-item">
+            <span>Easy</span>
+            <strong id="stat-best-easy">0</strong>
+          </div>
+          <div class="diff-best-item">
+            <span>Normal</span>
+            <strong id="stat-best-normal">0</strong>
+          </div>
+          <div class="diff-best-item">
+            <span>Hard</span>
+            <strong id="stat-best-hard">0</strong>
+          </div>
+        </div>
+
+        <h2 class="section-subhead">Medals Earned</h2>
+        <div class="medal-counts">
+          <div class="medal-count-item">
+            <span class="dot medal-bronze"></span>
+            <span>Bronze</span>
+            <strong id="medal-count-bronze">0</strong>
+          </div>
+          <div class="medal-count-item">
+            <span class="dot medal-silver"></span>
+            <span>Silver</span>
+            <strong id="medal-count-silver">0</strong>
+          </div>
+          <div class="medal-count-item">
+            <span class="dot medal-gold"></span>
+            <span>Gold</span>
+            <strong id="medal-count-gold">0</strong>
+          </div>
+          <div class="medal-count-item">
+            <span class="dot medal-platinum"></span>
+            <span>Plat.</span>
+            <strong id="medal-count-platinum">0</strong>
+          </div>
+        </div>
+
+        <h2 class="section-subhead">Top Local Runs</h2>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Top local runs table">
+          <table class="runs-table">
+            <thead>
+              <tr>
+                <th scope="col">#</th>
+                <th scope="col">Score</th>
+                <th scope="col">Mode</th>
+                <th scope="col">Bird</th>
+                <th scope="col">Time</th>
+              </tr>
+            </thead>
+            <tbody id="local-runs-tbody">
+              <tr>
+                <td colspan="5" class="empty-row">No runs recorded yet. Take flight!</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="dialog-footer dialog-footer-split">
+        <button type="button" class="pixel-btn pixel-btn-danger" id="btn-reset-stats">Reset Data</button>
+        <form method="dialog">
+          <button type="submit" class="pixel-btn pixel-btn-play" autofocus>Close</button>
+        </form>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Native Modal Dialog: Confirm Reset -->
+  <dialog id="confirm-reset-dialog" aria-labelledby="confirm-reset-title">
+    <div class="dialog-panel dialog-panel-compact">
+      <div class="dialog-header">
+        <h1 id="confirm-reset-title" class="dialog-title">RESET STATS?</h1>
+      </div>
+      <div class="dialog-body">
+        <p class="dialog-copy">This clears all local scores, medals, streaks, and run history. Your settings will be kept.</p>
+      </div>
+      <div class="dialog-footer dialog-footer-split">
+        <form method="dialog">
+          <button type="submit" value="cancel" class="pixel-btn pixel-btn-secondary" autofocus>Cancel</button>
+        </form>
+        <form method="dialog">
+          <button type="submit" value="confirm" class="pixel-btn pixel-btn-danger">Reset</button>
+        </form>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Native Modal Dialog: Controls Help -->
+  <dialog id="help-dialog" closedby="any" aria-labelledby="help-title">
+    <div class="dialog-panel dialog-panel-compact">
+      <div class="dialog-header">
+        <h1 id="help-title" class="dialog-title">CONTROLS</h1>
+        <form method="dialog">
+          <button type="submit" class="icon-btn dialog-close" aria-label="Close controls">&times;</button>
+        </form>
+      </div>
+      <div class="dialog-body">
+        <dl class="controls-list">
+          <div class="control-item">
+            <dt>Flap / Start</dt>
+            <dd>Tap, Click, <kbd>Space</kbd>, <kbd>&uarr;</kbd>, or <kbd>W</kbd></dd>
+          </div>
+          <div class="control-item">
+            <dt>Pause / Resume</dt>
+            <dd><kbd>P</kbd> or <kbd>Esc</kbd></dd>
+          </div>
+          <div class="control-item">
+            <dt>Quick Restart</dt>
+            <dd><kbd>R</kbd></dd>
+          </div>
+          <div class="control-item">
+            <dt>Mute Audio</dt>
+            <dd><kbd>M</kbd></dd>
+          </div>
+        </dl>
+
+        <h2 class="section-subhead">Medals</h2>
+        <ul class="medal-guide">
+          <li><span class="dot medal-bronze"></span> Bronze &mdash; 10+</li>
+          <li><span class="dot medal-silver"></span> Silver &mdash; 20+</li>
+          <li><span class="dot medal-gold"></span> Gold &mdash; 30+</li>
+          <li><span class="dot medal-platinum"></span> Platinum &mdash; 40+</li>
+        </ul>
+
+        <h2 class="section-subhead">Modes</h2>
+        <p class="dialog-copy"><strong>Easy</strong> widens pipe gaps with gentler gravity. <strong>Normal</strong> plays like the classic arcade game. <strong>Hard</strong> adds tighter gaps, faster speed, and moving pipes after 10 points.</p>
+      </div>
+      <div class="dialog-footer">
+        <form method="dialog">
+          <button type="submit" class="pixel-btn pixel-btn-play" autofocus>Got It</button>
+        </form>
+      </div>
+    </div>
+  </dialog>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
